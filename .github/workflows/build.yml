@@ -1,0 +1,43 @@
+name: build-apk
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          unzip -o Deco-full.zip
+          ls -la
+          if [ -d Deco ]; then echo "ROOT=Deco" >> $GITHUB_ENV; else echo "ROOT=." >> $GITHUB_ENV; fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build
+        run: |
+          set -o pipefail
+          cd "${{ env.ROOT }}"
+          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/gradle.log
+
+      - name: Show errors
+        if: failure()
+        run: |
+          echo "=== First errors ==="
+          grep -E -m 1 -A 15 '^e:|What went wrong|FAILURE:' /tmp/gradle.log || tail -n 100 /tmp/gradle.log
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deco-apk
+          path: ${{ env.ROOT }}/app/build/outputs/apk/debug/*.apk
+          
